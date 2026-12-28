@@ -155,6 +155,47 @@ function explainMove(ply, lossCp) {
   return null;
 }
 
+// Why a move tried in practice does not work: { problem, text }, where problem follows
+// the move's name in the title. It must never give away the move the user is looking for.
+function explainAttempt(item, attempt) {
+  const sign = item.color === 'w' ? 1 : -1;
+  const them = item.color === 'w' ? 'Black' : 'White';
+  const preFen = state.positions[item.ply - 1].fen;
+  const ev = attempt.ev;
+  const reply = attempt.reply;
+  if (!reply) return { problem: '', text: 'The game would end in a draw.' };
+
+  const mateBefore = item.evalBefore.whiteMate === null ? 0 : sign * item.evalBefore.whiteMate;
+  const mateAfter = ev.whiteMate === null ? 0 : sign * ev.whiteMate;
+  if (mateAfter < 0 && mateBefore >= 0) {
+    return {
+      problem: 'allows checkmate',
+      text: mateAfter === -1
+        ? reply.san + ' is checkmate.'
+        : them + ' plays ' + reply.san + ' and can checkmate in ' + -mateAfter + '.'
+    };
+  }
+
+  const before = sign * item.evalBefore.whiteCp;
+  const after = sign * ev.whiteCp;
+  const played = countTrades(preFen, attempt.uci + ' ' + ev.pv, item.color);
+  const best = countTrades(preFen, item.evalBefore.pv, item.color);
+  if (played && best && played.net <= -1 && best.net > -1 && before - after >= 50 * -played.net) {
+    return {
+      problem: 'loses ' + namePieces(played.lost, 'your'),
+      text: reply.captured
+        ? 'After ' + reply.san + ', you get ' + (played.won.length ? 'only ' + namePieces(played.won, 'a') : 'nothing') + ' in return.'
+        : them + ' answers ' + reply.san + '. The loss comes a few moves later.'
+    };
+  }
+
+  let result = 'your position gets worse.';
+  if (before > 100 && after < -60) result = 'you fall behind.';
+  else if (before > 100 && after <= 60) result = 'your advantage is gone.';
+  else if (after > 100) result = 'you are still ahead, but by less.';
+  return { problem: '', text: them + ' answers ' + reply.san + ', and ' + result };
+}
+
 // Pieces won and lost by one side along a line, stopping once the captures settle
 function countTrades(fen, pvStr, color) {
   const moves = readLine(fen, pvStr, 10);
@@ -171,14 +212,18 @@ function countTrades(fen, pvStr, color) {
     if (moves[i].promotion) return null;
     if (moves[i].captured) (moves[i].color === color ? won : lost).push(moves[i].captured);
   }
-  // Equal trades cancel out
-  for (let i = won.length - 1; i >= 0; i--) {
-    const j = lost.findIndex(function (p) { return PIECE_VALUES[p] === PIECE_VALUES[won[i]]; });
-    if (j !== -1) {
-      won.splice(i, 1);
-      lost.splice(j, 1);
+  // Equal trades cancel out: first the same piece, then a bishop for a knight
+  const cancel = function (isEqual) {
+    for (let i = won.length - 1; i >= 0; i--) {
+      const j = lost.findIndex(function (p) { return isEqual(p, won[i]); });
+      if (j !== -1) {
+        won.splice(i, 1);
+        lost.splice(j, 1);
+      }
     }
-  }
+  };
+  cancel(function (a, b) { return a === b; });
+  cancel(function (a, b) { return PIECE_VALUES[a] === PIECE_VALUES[b]; });
   const total = function (list) {
     return list.reduce(function (sum, p) { return sum + PIECE_VALUES[p]; }, 0);
   };

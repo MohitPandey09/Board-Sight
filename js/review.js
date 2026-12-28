@@ -35,13 +35,14 @@ function renderPracticeButton() {
     : 'Practice <span class="wide-only">my </span>' + n + '<span class="wide-only"> mistake' + (n === 1 ? '' : 's') + '</span>';
 }
 
-function setMessage(title, text, titleClass) {
+// The coloured end of the title is the class name itself, such as "blunder", unless given
+function setMessage(title, text, titleClass, titleEnd) {
   const h = el('message-title');
   h.textContent = title;
   if (titleClass) {
     const word = document.createElement('span');
     word.className = titleClass;
-    word.textContent = titleClass;
+    word.textContent = titleEnd || titleClass;
     h.appendChild(word);
   }
   el('message-text').textContent = text;
@@ -107,8 +108,9 @@ function describeSwing(meta, mine) {
 
 // The move whose best line is shown beside the board, if any
 function getLineMeta() {
+  if (state.variation) return state.variation;
   let meta = null;
-  if (state.mode === 'practice' && state.practice.status === 'shown') meta = currentMistake();
+  if (state.mode === 'practice' && (state.practice.status === 'shown' || state.practice.status === 'right')) meta = currentMistake();
   if (state.mode === 'review' && state.currentPly > 0) meta = state.moveMeta[state.currentPly];
   return meta && isFlagged(meta) && meta.line.length ? meta : null;
 }
@@ -116,20 +118,42 @@ function getLineMeta() {
 function renderBestLine() {
   const meta = getLineMeta();
   show('message-line', !!meta);
+  el('line-label').textContent = state.variation ? 'Follow-up' : 'Best line';
   el('best-line').innerHTML = !meta ? '' : meta.line.map(function (m, i) {
-    return '<button data-index="' + (i + 1) + '">' + m.san + '</button>';
+    return '<button data-index="' + (i + 1) + '"' + (i === meta.changed ? ' data-changed' : '') + '>' + m.san + '</button>';
   }).join('');
   updateLineControls();
 }
 
+// After the best move is found in practice, its line has already begun on the board
+function getLineStart(meta) {
+  return state.mode === 'practice' && state.practice.solvedFen === meta.line[0].fen ? 1 : 0;
+}
+
 function updateLineControls() {
   const line = state.line;
-  el('btn-play-line').innerHTML = line && line.timer ? '❚❚ Pause' : '▶ Play<span class="phone-only"> best line</span>';
+  const meta = getLineMeta();
+  const index = line ? line.index : (meta ? getLineStart(meta) : 0);
+  el('btn-play-line').innerHTML = line && line.timer ? '❚❚ Pause' : '▶ Play' + (state.variation ? '' : '<span class="phone-only"> best line</span>');
+  el('btn-play-line').disabled = !!(state.variation && state.variation.loading);
   el('best-line').querySelectorAll('button').forEach(function (btn, i) {
-    btn.className = line && line.index === i + 1 ? 'active' : '';
+    btn.className = index === i + 1 ? 'active' : '';
   });
   show('btn-back-to-game', state.mode === 'explore' || !!line);
-  el('btn-back-to-game').textContent = state.mode === 'practice' ? 'Back to position' : 'Back to game';
+  el('btn-back-to-game').innerHTML = state.variation
+    ? '<span class="wide-only">Back to best line</span><span class="phone-only">‹ Best line</span>'
+    : (state.mode === 'practice' ? 'Back to position' : 'Back to game');
+  scrollToLineMove();
+}
+
+// On phones the line is one sideways row, so keep the current move in sight
+function scrollToLineMove() {
+  const row = el('message-line');
+  const btn = el('best-line').querySelector('.active');
+  if (!btn || row.scrollWidth <= row.clientWidth) return;
+  const box = btn.getBoundingClientRect();
+  const view = row.getBoundingClientRect();
+  if (box.left < view.left || box.right > view.right - 40) row.scrollLeft += box.left - view.left - view.width / 2;
 }
 
 function setLine(index, playing) {
@@ -138,7 +162,12 @@ function setLine(index, playing) {
   if (!meta) return;
   clearSelection();
   state.line = { meta: meta, index: index, timer: playing ? setInterval(advanceLine, 900) : null };
+  showLineMove();
+}
+
+function showLineMove() {
   renderBoard();
+  if (state.mode === 'practice') renderPracticeMessage();
   updateLineControls();
 }
 
@@ -146,8 +175,7 @@ function advanceLine() {
   const line = state.line;
   line.index++;
   if (line.index >= line.meta.line.length) pauseLine();
-  renderBoard();
-  updateLineControls();
+  showLineMove();
 }
 
 function togglePlayLine() {
@@ -157,8 +185,10 @@ function togglePlayLine() {
     updateLineControls();
     return;
   }
+  const meta = getLineMeta();
+  if (!meta) return;
   // Carry on from the move on the board, or start again after the last one
-  setLine(line && line.index < line.meta.line.length ? line.index : 0, true);
+  setLine(line && line.index < line.meta.line.length ? line.index : (line ? meta.changed || 0 : getLineStart(meta)), true);
 }
 
 function pauseLine() {
@@ -173,7 +203,9 @@ function clearLine() {
 }
 
 function leaveLineOrMoves() {
-  if (state.mode === 'practice') {
+  if (state.variation) {
+    leaveVariation();
+  } else if (state.mode === 'practice') {
     clearLine();
     render();
   } else {

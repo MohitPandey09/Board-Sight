@@ -16,7 +16,12 @@ function getActiveFen() {
     return line.index === 0 ? state.positions[line.meta.ply - 1].fen : line.meta.line[line.index - 1].fen;
   }
   if (state.mode === 'explore') return state.exploreChess.fen();
-  if (state.mode === 'practice' && state.practice.solvedFen) return state.practice.solvedFen;
+  if (state.mode === 'practice') {
+    const p = state.practice;
+    if (p.solvedFen) return p.solvedFen;
+    if (p.status === 'checking') return p.attempt.fen;
+    if (p.status === 'wrong') return (p.attempt.reply || p.attempt).fen;
+  }
   return state.positions[getActivePly()].fen;
 }
 
@@ -28,8 +33,11 @@ function renderBoard() {
   let lastMove = null;
   if (state.line) lastMove = state.line.meta.line[state.line.index - 1] || null;
   else if (state.mode === 'review') lastMove = state.positions[state.currentPly].move;
-  const ratedMove = lastMove && !state.line ? state.moveMeta[state.currentPly] : null;
-  const hintSquare = state.mode === 'practice' && state.practice.hint && state.practice.status !== 'done' && !state.line
+  else if (state.mode === 'practice' && state.practice.attempt && state.practice.status !== 'shown') {
+    lastMove = state.practice.attempt.reply || state.practice.attempt.move;
+  }
+  const ratedMove = lastMove && !state.line && state.mode === 'review' ? state.moveMeta[state.currentPly] : null;
+  const hintSquare = state.mode === 'practice' && state.practice.hint && state.practice.status === 'ask'
     ? (currentMistake().bestUci || '').slice(0, 2)
     : null;
   const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -156,7 +164,10 @@ function renderArrows() {
     if (meta && meta.bestUci && isFlagged(meta)) html = drawArrowSvg(meta.bestUci, 'green');
   } else if (state.mode === 'practice') {
     const p = state.practice;
-    if (p.status === 'wrong') html = drawArrowSvg(p.attempt.uci, 'red');
+    if (p.status === 'wrong') {
+      const reply = p.attempt.reply;
+      html = drawArrowSvg(reply ? reply.from + reply.to : p.attempt.uci, 'red');
+    }
     if (p.status === 'shown') html = drawArrowSvg(currentMistake().bestUci, 'green');
   }
   el('arrow-layer').innerHTML = html;
@@ -164,7 +175,11 @@ function renderArrows() {
 
 function updateEvalBar() {
   const bar = el('eval-bar');
-  const ev = state.mode === 'explore' || state.line ? null : state.evals[getActivePly()];
+  let ev = state.mode === 'explore' || state.line ? null : state.evals[getActivePly()];
+  const v = state.variation;
+  if (v && state.line && state.line.index === v.changed + 1) ev = v.ev; // The move that was tried has a score
+  const attempt = state.mode === 'practice' && !v ? state.practice.attempt : null;
+  if (ev && attempt && attempt.ev && state.practice.status !== 'shown') ev = attempt.ev;
   bar.classList.toggle('flipped', state.flipped);
   bar.classList.toggle('off', !ev);
   el('eval-number').textContent = ev ? shortEval(ev) : '';
@@ -208,6 +223,7 @@ function flipBoard() {
 
 function clearBoardInput() {
   state.exploreChess = null;
+  state.variation = null;
   clearLine();
   clearSelection();
   closePromotion();
@@ -219,10 +235,16 @@ function clearSelection() {
 }
 
 function isBoardInteractive() {
-  return state.mode !== 'practice' || state.practice.status === 'ask' || state.practice.status === 'wrong';
+  if (state.mode !== 'practice' || state.practice.status === 'ask') return true;
+  const answered = state.practice.status === 'right' || state.practice.status === 'shown';
+  return answered && !(state.variation && state.variation.loading);
 }
 
 function handleSquarePointerDown(e, sqName, piece) {
+  if (state.mode === 'practice' && state.practice.status === 'wrong') {
+    tryAgain(); // Touching the board takes the wrong move back
+    return;
+  }
   if (!isBoardInteractive()) return;
   // This touch may be a swipe, so the piece is only picked up if it ends as a tap
   if (e.type === 'pointerdown' && e.pointerType === 'touch' && state.mode === 'review') {
@@ -350,7 +372,8 @@ function playUserMove(from, to, promotion) {
   clearSelection();
   if (!move) return;
   if (state.mode === 'practice') {
-    gradePracticeMove(chess, move);
+    if (state.practice.status === 'ask') gradePracticeMove(chess, move);
+    else tryLineMove(chess, move);
     return;
   }
   // Any move on the review board starts exploring; the game itself is untouched

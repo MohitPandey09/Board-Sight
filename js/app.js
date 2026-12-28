@@ -122,7 +122,12 @@ function wireEvents() {
   // Practice screen
   onClick('btn-practice', startPractice);
   onClick('btn-again', startPractice);
-  onClick('btn-hint', function () { state.practice.hint = true; renderBoard(); });
+  onClick('btn-hint', function () {
+    state.practice.hint = true;
+    if (state.practice.status === 'wrong') tryAgain();
+    else renderBoard();
+  });
+  onClick('btn-try-again', tryAgain);
   onClick('btn-answer', function () { clearSelection(); setPracticeStatus('shown'); });
   onClick('btn-skip', nextMistake);
   onClick('btn-next-mistake', nextMistake);

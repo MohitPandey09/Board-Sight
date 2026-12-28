@@ -11,6 +11,7 @@
 #best-line { display: flex; flex-wrap: wrap; }
 #best-line button { min-height: 40px; padding: 0 8px; }
 #best-line .active { background: #3a403d; }
+#best-line [data-changed] { color: var(--accent); font-weight: 700; }
 #opening-name { margin-bottom: 6px; font-size: 14px; }
 #review-panel { display: flex; flex-direction: column; gap: 20px; }
 #btn-practice { min-height: 50px; }

@@ -16,6 +16,7 @@ const state = {
   analysisPct: 0,
   exploreChess: null,
   line: null,               // Best line on the board: { meta, index, timer }
+  variation: null,          // A different move tried in the best line, with its follow-up (see tryLineMove)
   selectedSquare: null,
   legalTargets: [],
   pendingPromotion: null,
