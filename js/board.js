@@ -1,0 +1,349 @@
+// The board: drawing, arrows, evaluation bar, moving pieces and swiping
+'use strict';
+
+let dragState = null;
+let swipe = null;
+
+// Index of the position on the board, before any moves tried by the user
+function getActivePly() {
+  if (state.mode === 'practice') return currentMistake().ply - 1;
+  return state.currentPly;
+}
+
+function getActiveFen() {
+  if (state.line) {
+    const line = state.line;
+    return line.index === 0 ? state.positions[line.meta.ply - 1].fen : line.meta.line[line.index - 1].fen;
+  }
+  if (state.mode === 'explore') return state.exploreChess.fen();
+  if (state.mode === 'practice' && state.practice.solvedFen) return state.practice.solvedFen;
+  return state.positions[getActivePly()].fen;
+}
+
+function renderBoard() {
+  const board = new window.Chess(getActiveFen()).board();
+  const grid = el('board-grid');
+  grid.innerHTML = '';
+
+  let lastMove = null;
+  if (state.line) lastMove = state.line.meta.line[state.line.index - 1] || null;
+  else if (state.mode === 'review') lastMove = state.positions[state.currentPly].move;
+  const ratedMove = lastMove && !state.line ? state.moveMeta[state.currentPly] : null;
+  const hintSquare = state.mode === 'practice' && state.practice.hint && state.practice.status !== 'done' && !state.line
+    ? (currentMistake().bestUci || '').slice(0, 2)
+    : null;
+  const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const ranks = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+  for (let vr = 0; vr < 8; vr++) {
+    for (let vc = 0; vc < 8; vc++) {
+      const br = state.flipped ? 7 - vr : vr;
+      const bc = state.flipped ? 7 - vc : vc;
+      const sqName = files[bc] + ranks[br];
+      const isLight = (br + bc) % 2 === 0;
+      const piece = board[br][bc];
+
+      const sqEl = document.createElement('div');
+      sqEl.className = 'square ' + (isLight ? 'light' : 'dark');
+      sqEl.dataset.square = sqName;
+      if (lastMove && (sqName === lastMove.from || sqName === lastMove.to)) sqEl.classList.add('last-move');
+      if (sqName === state.selectedSquare) sqEl.classList.add('selected');
+      if (sqName === hintSquare) sqEl.classList.add('hint-square');
+
+      if (vc === 0) addCoord(sqEl, 'coord-rank', ranks[br], isLight);
+      if (vr === 7) addCoord(sqEl, 'coord-file', files[bc], isLight);
+      if (piece) sqEl.insertAdjacentHTML('beforeend', PIECE_SVGS[piece.color + piece.type]);
+      if (state.legalTargets.indexOf(sqName) !== -1) {
+        const marker = document.createElement('div');
+        marker.className = piece ? 'legal-ring' : 'legal-dot';
+        sqEl.appendChild(marker);
+      }
+
+      if (ratedMove && sqName === lastMove.to) sqEl.insertAdjacentHTML('beforeend', ratingIcon(ratedMove.rating));
+
+      sqEl.addEventListener('pointerdown', function (e) {
+        handleSquarePointerDown(e, sqName, piece);
+      });
+      grid.appendChild(sqEl);
+    }
+  }
+
+  renderArrows();
+  updateEvalBar();
+  renderCaptured(board);
+}
+
+function addCoord(sqEl, cls, text, isLight) {
+  const lbl = document.createElement('span');
+  lbl.className = cls;
+  lbl.style.color = isLight ? '#9c6b43' : '#f0d9b5';
+  lbl.textContent = text;
+  sqEl.appendChild(lbl);
+}
+
+// Pieces each player has taken, worked out from what is missing on the board
+function renderCaptured(board) {
+  const start = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+  const count = { w: { q: 0, r: 0, b: 0, n: 0, p: 0 }, b: { q: 0, r: 0, b: 0, n: 0, p: 0 } };
+  const points = { w: 0, b: 0 };
+  board.forEach(function (row) {
+    row.forEach(function (sq) {
+      if (!sq || sq.type === 'k') return;
+      count[sq.color][sq.type]++;
+      points[sq.color] += PIECE_VALUES[sq.type];
+    });
+  });
+
+  ['w', 'b'].forEach(function (taker) {
+    const color = taker === 'w' ? 'b' : 'w';
+    const missing = {};
+    let promoted = 0;
+    Object.keys(start).forEach(function (p) {
+      missing[p] = Math.max(0, start[p] - count[color][p]);
+      if (p !== 'p') promoted += Math.max(0, count[color][p] - start[p]);
+    });
+    missing.p = Math.max(0, missing.p - promoted); // Promoted pawns were not captured
+
+    let html = '';
+    const names = [];
+    Object.keys(start).forEach(function (p) {
+      if (missing[p]) names.push(plural(missing[p], PIECE_NAMES[p]));
+      for (let i = 0; i < missing[p]; i++) {
+        html += PIECE_SVGS[color + p].replace('piece-svg', i === missing[p] - 1 ? 'last' : '');
+      }
+    });
+    const lead = points[taker] - points[color];
+    if (lead > 0) html += '<b>+' + lead + '</b>';
+
+    const isBottom = (taker === 'b') === state.flipped;
+    const box = el(isBottom ? 'bottom-captured' : 'top-captured');
+    box.innerHTML = html;
+    box.setAttribute('aria-label', names.length ? 'Captured ' + names.join(', ') : 'No captured pieces');
+  });
+}
+
+function squareCenter(sq) {
+  const fileIdx = sq.charCodeAt(0) - 97;
+  const rankIdx = 8 - parseInt(sq[1], 10);
+  const vc = state.flipped ? 7 - fileIdx : fileIdx;
+  const vr = state.flipped ? 7 - rankIdx : rankIdx;
+  return { x: vc * 100 + 50, y: vr * 100 + 50 };
+}
+
+function drawArrowSvg(uci, color) {
+  const p1 = squareCenter(uci.slice(0, 2));
+  const p2 = squareCenter(uci.slice(2, 4));
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return '';
+
+  const sx = p1.x + (dx / len) * 18;
+  const sy = p1.y + (dy / len) * 18;
+  const ex = p2.x - (dx / len) * 22;
+  const ey = p2.y - (dy / len) * 22;
+  return '<line x1="' + sx + '" y1="' + sy + '" x2="' + ex + '" y2="' + ey + '" ' +
+    'stroke="' + (color === 'red' ? '#ef4444' : '#1f9d5b') + '" stroke-width="14" stroke-linecap="round" ' +
+    'opacity="0.88" marker-end="url(#arrowhead-' + color + ')" />';
+}
+
+function renderArrows() {
+  let html = '';
+  if (state.line) {
+    html = ''; // The line shows its own moves
+  } else if (state.mode === 'review') {
+    const meta = state.moveMeta[state.currentPly];
+    if (meta && meta.bestUci && isFlagged(meta)) html = drawArrowSvg(meta.bestUci, 'green');
+  } else if (state.mode === 'practice') {
+    const p = state.practice;
+    if (p.status === 'wrong') html = drawArrowSvg(p.attempt.uci, 'red');
+    if (p.status === 'shown') html = drawArrowSvg(currentMistake().bestUci, 'green');
+  }
+  el('arrow-layer').innerHTML = html;
+}
+
+function updateEvalBar() {
+  const bar = el('eval-bar');
+  const ev = state.mode === 'explore' || state.line ? null : state.evals[getActivePly()];
+  bar.classList.toggle('flipped', state.flipped);
+  bar.classList.toggle('off', !ev);
+  if (!ev) {
+    bar.title = '';
+    bar.setAttribute('aria-label', 'Not rated');
+    return;
+  }
+  const clamped = Math.max(-700, Math.min(700, ev.whiteCp));
+  bar.style.setProperty('--white', Math.max(4, Math.min(96, 50 + (clamped / 700) * 46)) + '%');
+  const leader = Math.abs(ev.whiteCp) < 30 ? 'Even' : (ev.whiteCp > 0 ? 'White is ahead' : 'Black is ahead');
+  bar.title = leader + ' (' + formatEval(ev) + ')';
+  bar.setAttribute('aria-label', bar.title);
+}
+
+function updatePlayerBars() {
+  const h = state.headers;
+  const topIsWhite = state.flipped;
+  el('top-player-name').textContent = topIsWhite ? h.White : h.Black;
+  el('top-player-rating').textContent = topIsWhite ? h.WhiteElo : h.BlackElo;
+  el('bottom-player-name').textContent = topIsWhite ? h.Black : h.White;
+  el('bottom-player-rating').textContent = topIsWhite ? h.BlackElo : h.WhiteElo;
+}
+
+function flipBoard() {
+  state.flipped = !state.flipped;
+  updatePlayerBars();
+  renderBoard();
+}
+
+function clearBoardInput() {
+  state.exploreChess = null;
+  clearLine();
+  clearSelection();
+  closePromotion();
+}
+
+function clearSelection() {
+  state.selectedSquare = null;
+  state.legalTargets = [];
+}
+
+function isBoardInteractive() {
+  return state.mode !== 'practice' || state.practice.status === 'ask' || state.practice.status === 'wrong';
+}
+
+function handleSquarePointerDown(e, sqName, piece) {
+  if (!isBoardInteractive()) return;
+  // This touch may be a swipe, so the piece is only picked up if it ends as a tap
+  if (e.type === 'pointerdown' && e.pointerType === 'touch' && state.mode === 'review') {
+    if (swipe) swipe.onTap = function (up) { handleSquarePointerDown(up, sqName, piece); };
+    return;
+  }
+  pauseLine();
+  updateLineControls();
+
+  if (state.selectedSquare && state.legalTargets.indexOf(sqName) !== -1) {
+    attemptUserMove(state.selectedSquare, sqName);
+    return;
+  }
+
+  const chess = new window.Chess(getActiveFen());
+  if (!piece || piece.color !== chess.turn()) {
+    clearSelection();
+    renderBoard();
+    return;
+  }
+
+  state.selectedSquare = sqName;
+  state.legalTargets = chess.moves({ square: sqName, verbose: true }).map(function (m) { return m.to; });
+  renderBoard();
+  if (e.type !== 'pointerdown') return;
+
+  const ghost = el('drag-ghost');
+  ghost.innerHTML = PIECE_SVGS[piece.color + piece.type];
+  ghost.style.left = e.clientX + 'px';
+  ghost.style.top = e.clientY + 'px';
+  dragState = { from: sqName, startX: e.clientX, startY: e.clientY, moved: false };
+}
+
+window.addEventListener('pointermove', function (e) {
+  if (!dragState) return;
+  const ghost = el('drag-ghost');
+  if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 6) {
+    dragState.moved = true;
+    ghost.style.display = 'block';
+  }
+  ghost.style.left = e.clientX + 'px';
+  ghost.style.top = e.clientY + 'px';
+});
+
+window.addEventListener('pointerup', function (e) {
+  const drag = endDrag();
+  if (!drag || !drag.moved) return;
+  const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+  const sqEl = targetEl ? targetEl.closest('.square') : null;
+  const to = sqEl ? sqEl.dataset.square : null;
+  if (to && state.legalTargets.indexOf(to) !== -1) attemptUserMove(drag.from, to);
+});
+
+window.addEventListener('pointercancel', endDrag);
+
+// Swipe left or right anywhere on the review screen to change the move.
+// Runs in the capture phase so it is ready before a square handles the touch.
+window.addEventListener('pointerdown', function (e) {
+  const canSwipe = e.pointerType === 'touch' && e.isPrimary && state.view === 'board' &&
+    state.mode === 'review' && !state.pendingPromotion && !!e.target.closest('#view-board');
+  swipe = canSwipe ? { x: e.clientX, y: e.clientY, onTap: null } : null; // A second finger cancels
+}, true);
+
+window.addEventListener('pointerup', function (e) {
+  const s = swipe;
+  swipe = null;
+  if (!s) return;
+  const dx = e.clientX - s.x;
+  const dy = e.clientY - s.y;
+  if (Math.abs(dx) >= 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+    goToPly(state.currentPly + (dx < 0 ? 1 : -1));
+  } else if (s.onTap && Math.hypot(dx, dy) < 12) {
+    s.onTap(e);
+  }
+});
+
+window.addEventListener('pointercancel', function () { swipe = null; });
+
+function endDrag() {
+  const drag = dragState;
+  dragState = null;
+  el('drag-ghost').style.display = 'none';
+  return drag;
+}
+
+function attemptUserMove(from, to) {
+  const chess = new window.Chess(getActiveFen());
+  const matching = chess.moves({ square: from, verbose: true }).filter(function (m) { return m.to === to; });
+  if (matching.length === 0) return;
+  if (matching.some(function (m) { return !!m.promotion; })) {
+    state.pendingPromotion = { from: from, to: to };
+    openPromotion(chess.turn());
+    return;
+  }
+  playUserMove(from, to, '');
+}
+
+function openPromotion(color) {
+  const opts = el('promo-options');
+  const names = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
+  opts.innerHTML = '';
+  Object.keys(names).forEach(function (p) {
+    const btn = document.createElement('button');
+    btn.setAttribute('aria-label', names[p]);
+    btn.innerHTML = PIECE_SVGS[color + p];
+    btn.addEventListener('click', function () {
+      const pend = state.pendingPromotion;
+      closePromotion();
+      if (pend) playUserMove(pend.from, pend.to, p);
+    });
+    opts.appendChild(btn);
+  });
+  show('promo-modal', true);
+  opts.firstChild.focus();
+}
+
+function closePromotion() {
+  state.pendingPromotion = null;
+  show('promo-modal', false);
+}
+
+function playUserMove(from, to, promotion) {
+  const chess = new window.Chess(getActiveFen());
+  const move = chess.move({ from: from, to: to, promotion: promotion || undefined });
+  clearSelection();
+  if (!move) return;
+  if (state.mode === 'practice') {
+    gradePracticeMove(chess, move);
+    return;
+  }
+  // Any move on the review board starts exploring; the game itself is untouched
+  clearLine();
+  state.mode = 'explore';
+  state.exploreChess = chess;
+  render();
+}

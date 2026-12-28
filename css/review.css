@@ -1,0 +1,28 @@
+/* Review and practice panels beside the board */
+
+.nav { display: flex; gap: 8px; padding: 10px 0 0 18px; }
+.nav button { flex: 1; min-height: 52px; font-size: 24px; background: var(--soft); }
+.nav button:hover { background: #323634; }
+#side { display: flex; flex-direction: column; gap: 20px; padding-top: 34px; }
+#message { min-height: 104px; }
+#message p { margin-top: 6px; }
+#message-actions { margin-top: 12px; }
+#message-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; }
+#best-line { display: flex; flex-wrap: wrap; }
+#best-line button { min-height: 40px; padding: 0 8px; }
+#best-line .active { background: #3a403d; }
+#opening-name { margin-bottom: 6px; font-size: 14px; }
+#review-panel { display: flex; flex-direction: column; gap: 20px; }
+#btn-practice { min-height: 50px; }
+#engine-note { font-size: 14px; }
+#move-list { position: relative; display: grid; grid-template-columns: 32px 1fr 1fr; align-items: center; max-height: 280px; overflow-y: auto; }
+#move-list span { color: var(--dim); font-size: 14px; }
+#move-list button { min-height: 36px; padding: 0 10px; text-align: left; }
+#move-list .active { background: #3a403d; }
+summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; }
+#summary-table { width: 100%; border-collapse: collapse; }
+#summary-table th { font-weight: 500; }
+#summary-table th:first-child { text-align: left; color: var(--dim); }
+#summary-table th, #summary-table td { padding: 3px 0; text-align: right; }
+#summary-table .rating { margin-right: 8px; }
+#btn-exit-practice { margin-top: 18px; }

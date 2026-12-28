@@ -1,0 +1,268 @@
+// Checks a game with the engine, rates each move and explains the bad ones
+'use strict';
+
+const RATINGS = {
+  brilliant: { plural: 'Brilliant', symbol: '!!' },
+  best: { plural: 'Best', symbol: '★' },
+  excellent: { plural: 'Excellent', symbol: '!' },
+  good: { plural: 'Good', symbol: '✓' },
+  inaccuracy: { plural: 'Inaccuracies', symbol: '?!' },
+  mistake: { plural: 'Mistakes', symbol: '?' },
+  blunder: { plural: 'Blunders', symbol: '??' }
+};
+
+function ratingIcon(key) {
+  return '<span class="rating rating-' + key + '" aria-hidden="true">' + RATINGS[key].symbol + '</span>';
+}
+
+function getRating(lossCp, isBestMatch) {
+  if (isBestMatch) return 'best';
+  if (lossCp <= 20) return 'excellent';
+  if (lossCp <= 55) return 'good';
+  if (lossCp <= 110) return 'inaccuracy';
+  if (lossCp <= 220) return 'mistake';
+  return 'blunder';
+}
+
+async function runGameAnalysis() {
+  cancelAnalysis();
+  const run = ++state.analysisRun;
+  const positions = state.positions;
+  const total = positions.length;
+  const depth = parseInt(el('select-depth').value, 10) || 12;
+
+  state.analyzing = true;
+  state.analysisPct = 0;
+  state.evals = new Array(total).fill(null);
+  state.moveMeta = new Array(total).fill(null);
+  render();
+
+  await engine.whenReady;
+  if (run !== state.analysisRun) return;
+  engine.newGame();
+
+  for (let i = 0; i < total; i++) {
+    if (run !== state.analysisRun) return;
+    let res = await engine.evaluate(positions[i].fen, depth);
+    if (run !== state.analysisRun) return;
+    // Stockfish crashed part-way: the backup engine takes over from here
+    if (!res) res = await engine.evaluate(positions[i].fen, depth);
+    if (run !== state.analysisRun) return;
+
+    state.evals[i] = res;
+    if (i > 0) state.moveMeta[i] = rateMove(i);
+    state.analysisPct = Math.round(((i + 1) / total) * 100);
+
+    updateMoveList();
+    renderPracticeButton();
+    if (state.mode === 'review' && (state.currentPly === i || state.currentPly === i - 1)) {
+      renderBoard();
+      renderMessage();
+    }
+  }
+
+  state.analyzing = false;
+  renderSummary();
+  renderPhoneHeader();
+  renderPracticeButton();
+}
+
+function cancelAnalysis() {
+  state.analysisRun++;
+  state.analyzing = false;
+  if (engine) engine.stop();
+}
+
+function rateMove(ply) {
+  const prev = state.evals[ply - 1];
+  const curr = state.evals[ply];
+  if (!prev || !curr) return null;
+
+  const m = state.positions[ply].move;
+  const preFen = state.positions[ply - 1].fen;
+  const sign = m.color === 'w' ? 1 : -1;
+  const playedUci = m.from + m.to + (m.promotion || '');
+  const bestUci = prev.bestmove;
+  const lossCp = Math.max(0, sign * (prev.whiteCp - curr.whiteCp));
+  const isBest = !!(bestUci && playedUci.indexOf(bestUci.slice(0, 4)) === 0);
+  const sacrifice = isBest ? findSacrifice(ply) : null;
+  return {
+    ply: ply,
+    color: m.color,
+    sacrifice: sacrifice,
+    playedSan: m.san,
+    bestUci: bestUci,
+    bestSan: bestUci ? uciToSan(preFen, bestUci) : '',
+    line: readLine(preFen, prev.pv, 5),
+    reason: explainMove(ply, lossCp),
+    lossCp: lossCp,
+    rating: sacrifice ? 'brilliant' : getRating(lossCp, isBest),
+    evalBefore: prev,
+    evalAfter: curr
+  };
+}
+
+// -----------------------------------------------------------------------
+// Why a move was bad. Only clear cases get a reason (checkmate, stalemate,
+// lost or missed pieces); null means describeSwing() is used instead.
+// -----------------------------------------------------------------------
+function explainMove(ply, lossCp) {
+  const prev = state.evals[ply - 1];
+  const curr = state.evals[ply];
+  const preFen = state.positions[ply - 1].fen;
+  const m = state.positions[ply].move;
+  const mine = m.color === state.myColor;
+  const sign = m.color === 'w' ? 1 : -1;
+  const who = mine ? 'You' : 'They';
+  const bestSan = prev.bestmove ? uciToSan(preFen, prev.bestmove) : '';
+  const mateBefore = prev.whiteMate === null ? 0 : sign * prev.whiteMate;
+  const mateAfter = curr.whiteMate === null ? 0 : sign * curr.whiteMate;
+
+  if (new window.Chess(state.positions[ply].fen).in_stalemate()) {
+    return { text: 'This was stalemate, so the game ended in a draw.' };
+  }
+  if (mateAfter < 0 && mateBefore >= 0) {
+    return { text: 'This lets ' + (mine ? 'your opponent' : 'you') + ' checkmate in ' + -mateAfter + '.' };
+  }
+  if (mateBefore > 0 && mateAfter <= 0 && bestSan) {
+    return { text: who + ' missed checkmate in ' + mateBefore + ', starting with ' + bestSan + '.', namesBest: true };
+  }
+
+  const played = countTrades(preFen, m.from + m.to + (m.promotion || '') + ' ' + (curr.pv || ''), m.color);
+  const best = countTrades(preFen, prev.pv, m.color);
+  if (!played || !best) return null;
+
+  // The engine's rating must agree that about this much was lost
+  if (played.net <= -1 && best.net > -1 && lossCp >= 50 * -played.net) {
+    return {
+      text: 'After ' + played.moves[1].san + ', ' + who.toLowerCase() + ' lose ' +
+        namePieces(played.lost, mine ? 'your' : 'their') +
+        (played.won.length ? ' for ' + namePieces(played.won, 'a') : '') + '.'
+    };
+  }
+  if (best.net >= 1 && best.net - played.net >= 1 && lossCp >= 50 * (best.net - played.net)) {
+    const before = state.positions[ply - 1].move;
+    const first = best.moves[0];
+    if (before && before.captured && first.captured && first.to === before.to) {
+      return { text: who + ' could have taken back with ' + first.san + '.', namesBest: true };
+    }
+    return {
+      text: who + ' missed ' + first.san + ', which wins ' + namePieces(best.won, 'a') +
+        (best.lost.length ? ' for ' + namePieces(best.lost, 'a') : '') + '.',
+      namesBest: true
+    };
+  }
+  return null;
+}
+
+// Pieces won and lost by one side along a line, stopping once the captures settle
+function countTrades(fen, pvStr, color) {
+  const moves = readLine(fen, pvStr, 10);
+  let end = Math.min(6, moves.length);
+  while (end < moves.length && moves[end].captured) end++;
+  if (end === moves.length) {
+    // The line stops in the middle of an exchange, so its last captures prove nothing
+    while (end > 0 && moves[end - 1].captured) end--;
+  }
+
+  const won = [];
+  const lost = [];
+  for (let i = 0; i < end; i++) {
+    if (moves[i].promotion) return null;
+    if (moves[i].captured) (moves[i].color === color ? won : lost).push(moves[i].captured);
+  }
+  // Equal trades cancel out
+  for (let i = won.length - 1; i >= 0; i--) {
+    const j = lost.findIndex(function (p) { return PIECE_VALUES[p] === PIECE_VALUES[won[i]]; });
+    if (j !== -1) {
+      won.splice(i, 1);
+      lost.splice(j, 1);
+    }
+  }
+  const total = function (list) {
+    return list.reduce(function (sum, p) { return sum + PIECE_VALUES[p]; }, 0);
+  };
+  return { moves: moves, won: won, lost: lost, net: total(won) - total(lost) };
+}
+
+// "your knight", "a rook and two pawns", or "several pieces"
+function namePieces(list, word) {
+  const parts = ['q', 'r', 'b', 'n', 'p'].map(function (p) {
+    const n = list.filter(function (x) { return x === p; }).length;
+    if (n === 0) return '';
+    if (n === 1) return (p === 'p' ? 'a' : word) + ' ' + PIECE_NAMES[p];
+    return (['', '', 'two', 'three'][n] || n) + ' ' + PIECE_NAMES[p] + 's';
+  }).filter(Boolean);
+  return parts.length > 2 ? 'several pieces' : parts.join(' and ');
+}
+
+// A brilliant move is the engine's first choice and also gives up a piece on purpose.
+// Returns the type of the piece given up, or null.
+function findSacrifice(ply) {
+  const m = state.positions[ply].move;
+  const preFen = state.positions[ply - 1].fen;
+  const sign = m.color === 'w' ? 1 : -1;
+  const prev = state.evals[ply - 1];
+  const before = sign * prev.whiteCp;
+  const hasMate = prev.whiteMate !== null && sign * prev.whiteMate > 0;
+  // It has to work, and must not be just showing off in a game that is already won
+  if (sign * state.evals[ply].whiteCp < 0 || (before > 700 && !hasMate)) return null;
+
+  // Forced replies are not a choice
+  const pre = new window.Chess(preFen);
+  if (pre.in_check() || pre.moves().length === 1) return null;
+
+  const fen = state.positions[ply].fen;
+  const gained = m.captured ? PIECE_VALUES[m.captured] : 0;
+  const parts = preFen.split(' ');
+  parts[1] = m.color === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  const otherSideFen = parts.join(' ');
+
+  let found = null;
+  let foundLoss = 0;
+  const after = new window.Chess(fen);
+  after.moves({ verbose: true }).forEach(function (reply) {
+    if (!reply.captured || reply.captured === 'p') return;
+    const loss = captureGain(fen, reply.to);
+    if (loss - gained < 2 || loss <= foundLoss) return;
+    // A piece that was already being lost is not a sacrifice
+    const oldSquare = reply.to === m.to ? m.from : reply.to;
+    if (captureGain(otherSideFen, oldSquare) >= 2) return;
+    found = reply.captured;
+    foundLoss = loss;
+  });
+  return found;
+}
+
+// Points the side to move wins by capturing on one square, after all recaptures there
+function captureGain(fen, square) {
+  const g = new window.Chess(fen);
+  const order = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+  const takes = g.moves({ verbose: true }).filter(function (m) { return m.to === square && m.captured; });
+  if (takes.length === 0) return 0;
+  const cheapest = takes.reduce(function (a, b) { return order[b.piece] < order[a.piece] ? b : a; });
+  g.move({ from: cheapest.from, to: cheapest.to, promotion: cheapest.promotion });
+  return Math.max(0, PIECE_VALUES[cheapest.captured] - captureGain(g.fen(), square));
+}
+
+// Inaccuracies, mistakes and blunders
+function isFlagged(meta) {
+  return meta.rating === 'inaccuracy' || meta.rating === 'mistake' || meta.rating === 'blunder';
+}
+
+function getSideStats(color) {
+  const s = { lossSum: 0, count: 0, accuracy: '—' };
+  Object.keys(RATINGS).forEach(function (key) { s[key] = 0; });
+  state.moveMeta.forEach(function (meta) {
+    if (!meta || meta.color !== color) return;
+    s.count++;
+    s.lossSum += Math.min(meta.lossCp, 600);
+    s[meta.rating]++;
+  });
+  if (s.count > 0) {
+    const avgLoss = s.lossSum / s.count;
+    s.accuracy = Math.max(15, Math.min(100, Math.round(103 * Math.exp(-0.004 * avgLoss)))) + '%';
+  }
+  return s;
+}

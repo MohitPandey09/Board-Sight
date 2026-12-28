@@ -1,0 +1,181 @@
+/* The board, pieces, evaluation bar and rating icons */
+
+/* Board screens */
+#view-board { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+/* While reviewing, sideways swipes change the move and vertical ones scroll the page */
+#view-board.swipe, #view-board.swipe .board-wrapper, #view-board.swipe #move-list { touch-action: pan-y pinch-zoom; }
+.player { display: flex; align-items: center; gap: 6px; height: 34px; padding-left: 18px; }
+.player > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.captured { flex: none; display: flex; align-items: center; margin-left: 4px; font-size: 14px; color: var(--dim); }
+.captured svg { width: 18px; height: 18px; margin-right: -7px; filter: none; }
+.captured svg.last { margin-right: 0; }
+.captured b { margin-left: 5px; font-weight: 500; }
+.board-row { display: flex; gap: 8px; }
+#eval-bar { flex: none; display: flex; flex-direction: column; justify-content: flex-end; width: 10px; border-radius: 5px; overflow: hidden; background: #434846; }
+#eval-bar.flipped { justify-content: flex-start; }
+#eval-bar.off { opacity: 0.3; }
+#eval-bar-white { height: var(--white, 50%); background: #f3f1ea; transition: height 0.3s; }
+
+.board-wrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.board-grid {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  width: 100%;
+  height: 100%;
+}
+
+.square {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.square.light { background-color: var(--sq-light); }
+.square.dark { background-color: var(--sq-dark); }
+.square.last-move.light { background-color: var(--sq-last-light); }
+.square.last-move.dark { background-color: var(--sq-last-dark); }
+
+.square.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--sq-selected);
+  pointer-events: none;
+}
+
+.square.hint-square::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--sq-hint);
+  box-shadow: inset 0 0 0 3px #f59e0b;
+  animation: pulseHint 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pulseHint {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.45; }
+}
+
+.coord-rank {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.coord-file {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.piece-svg {
+  width: 86%;
+  height: 86%;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+  transition: transform 0.1s ease;
+}
+
+.legal-dot {
+  position: absolute;
+  width: 26%;
+  height: 26%;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.32);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.legal-ring {
+  position: absolute;
+  inset: 6%;
+  border-radius: 9999px;
+  border: 4px solid rgba(15, 23, 42, 0.35);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.arrow-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%) scale(1.12);
+  display: none;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
+}
+
+.brilliant { color: #3fd0c4; }
+.best, .excellent, .good { color: var(--good); }
+.inaccuracy { color: var(--warn); }
+.mistake, .blunder { color: var(--bad); }
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.5px;
+}
+.rating-brilliant { background: #14948a; }
+.rating-best { background: #3f8a3a; }
+.rating-excellent { background: #5c8f45; }
+.rating-good { background: #6b7f6d; }
+.rating-inaccuracy { background: #f0c04a; color: #2a1f00; }
+.rating-mistake { background: #e58a3c; color: #2a1200; }
+.rating-blunder { background: #d23b32; }
+/* Sits in the corner of the square the piece moved to, above the arrow */
+.square .rating {
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  z-index: 11;
+  width: 40%;
+  height: 40%;
+  font-size: clamp(10px, 2.6cqw, 16px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
