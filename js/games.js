@@ -203,8 +203,9 @@ function renderGamesList(games, username) {
     const them = isWhite ? black : white;
     const won = me.result === 'win';
     const lost = losses.indexOf(me.result) !== -1;
-    const date = g.end_time
-      ? new Date(g.end_time * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    // When the game ended, in the viewer's own time zone
+    const ended = g.end_time
+      ? new Date(g.end_time * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       : '';
 
     // Names come from Chess.com, so they are added as text and never as HTML
@@ -221,7 +222,9 @@ function renderGamesList(games, username) {
     const name = add(row, 'span', 'name', 'vs ' + (them.username || 'Unknown'));
     if (them.rating) add(name, 'span', 'dim', ' ' + them.rating);
     if (state.newGameIds.has(gameId(g))) add(name, 'span', 'new', 'New');
-    add(row, 'span', 'when dim', [g.time_class, date].filter(Boolean).join(', '));
+    const when = add(row, 'span', 'when dim', '');
+    if (ended) add(when, 'span', '', ended);
+    if (g.time_class) add(when, 'span', '', g.time_class);
 
     row.addEventListener('click', function () {
       const game = parseGame(g.pgn);
