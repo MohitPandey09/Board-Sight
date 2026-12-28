@@ -167,6 +167,7 @@ function updateEvalBar() {
   const ev = state.mode === 'explore' || state.line ? null : state.evals[getActivePly()];
   bar.classList.toggle('flipped', state.flipped);
   bar.classList.toggle('off', !ev);
+  el('eval-number').textContent = ev ? shortEval(ev) : '';
   if (!ev) {
     bar.title = '';
     bar.setAttribute('aria-label', 'Not rated');
@@ -177,6 +178,17 @@ function updateEvalBar() {
   const leader = Math.abs(ev.whiteCp) < 30 ? 'Even' : (ev.whiteCp > 0 ? 'White is ahead' : 'Black is ahead');
   bar.title = leader + ' (' + formatEval(ev) + ')';
   bar.setAttribute('aria-label', bar.title);
+  bar.classList.toggle('black-ahead', ev.whiteCp < 0);
+}
+
+// The number inside the bar. It sits at the leading side's end, so it needs no plus or minus.
+function shortEval(ev) {
+  if (ev.whiteMate) {
+    if (!ev.bestmove) return ev.whiteMate > 0 ? '1-0' : '0-1'; // already checkmate
+    return 'M' + Math.abs(ev.whiteMate);
+  }
+  const pawns = Math.abs(ev.whiteCp) / 100;
+  return pawns.toFixed(pawns < 9.95 ? 1 : 0);
 }
 
 function updatePlayerBars() {

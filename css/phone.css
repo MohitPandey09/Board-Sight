@@ -43,9 +43,10 @@
   .player-top { grid-row: 2; }
   .player-bottom { grid-row: 4; }
   .board-row { grid-row: 3; container-type: size; align-items: center; justify-content: center; gap: 4px; }
-  /* 16px is the bar, the gap and a small left margin */
-  .board-wrapper { flex: none; width: min(100cqw - 16px, 100cqh); border-radius: 0; }
-  #eval-bar { width: 8px; height: min(100cqw - 16px, 100cqh); margin-left: 4px; border-radius: 4px; }
+  /* 30px is the bar, the gap and a small left margin */
+  .board-wrapper { flex: none; width: min(100cqw - 30px, 100cqh); border-radius: 0; }
+  #eval-bar { width: 22px; height: min(100cqw - 30px, 100cqh); margin-left: 4px; border-radius: 4px; }
+  #eval-number { font-size: 11px; }
 
   #message { grid-row: 5; position: relative; min-height: 106px; padding: 3px 12px 0; }
   #message h2 { font-size: 17px; line-height: 1.35; }
