@@ -6,24 +6,29 @@ function renderSummary() {
   show('summary', done);
   if (!done) return;
   el('summary-note').textContent = el('opening-name').textContent +
-    (engine.isFallback ? '. ' + el('engine-note').textContent : '');
+    (usedBackupEngine() ? '. ' + el('engine-note').textContent : '');
 
   const me = getSideStats(state.myColor);
   const them = getSideStats(state.myColor === 'w' ? 'b' : 'w');
   el('summary-line').innerHTML = 'You: <b>' + me.accuracy + ' accuracy</b>, ' + plural(me.best, 'best move');
-  const row = function (label, key) {
-    return '<tr><th scope="row">' + label + '</th><td>' + me[key] + '</td><td>' + them[key] + '</td></tr>';
+  const cell = function (value) {
+    return '<td' + (value === 0 ? ' class="zero"' : '') + '>' + value + '</td>';
   };
-  el('summary-table').innerHTML = '<tr><th></th><th>You</th><th>Them</th></tr>' + row('Accuracy', 'accuracy') +
-    Object.keys(PHASES).map(function (key) { return row(PHASES[key], key); }).join('') +
-    Object.keys(RATINGS).map(function (key) {
-      return row(ratingIcon(key) + RATINGS[key].plural, key);
-    }).join('');
+  const row = function (label, key) {
+    return '<tr><th scope="row">' + label + '</th>' + cell(me[key]) + cell(them[key]) + '</tr>';
+  };
+  const rows = function (names, label) {
+    return Object.keys(names).map(function (key) { return row(label(key), key); }).join('');
+  };
+  el('summary-table').innerHTML = '<thead><tr><th></th><th>You</th><th>Them</th></tr></thead>' +
+    '<tbody class="total">' + row('Accuracy', 'accuracy') + '</tbody>' +
+    '<tbody class="phases">' + rows(PHASES, function (key) { return PHASES[key]; }) + '</tbody>' +
+    '<tbody class="counts">' + rows(RATINGS, function (key) { return ratingIcon(key) + RATINGS[key].plural; }) + '</tbody>';
 }
 
 function renderPracticeButton() {
   const btn = el('btn-practice');
-  show('engine-note', engine.isFallback);
+  show('engine-note', usedBackupEngine());
   if (state.analyzing) {
     btn.disabled = true;
     btn.textContent = engine.ready ? 'Checking moves… ' + state.analysisPct + '%' : 'Loading chess engine…';
@@ -36,7 +41,8 @@ function renderPracticeButton() {
     : 'Practice <span class="wide-only">my </span>' + n + '<span class="wide-only"> mistake' + (n === 1 ? '' : 's') + '</span>';
 }
 
-// The coloured end of the title is the class name itself, such as "blunder", unless given
+// The coloured end of the title is the class name itself, such as "blunder", unless given.
+// A rating also shows its icon, the same one as on the board.
 function setMessage(title, text, titleClass, titleEnd) {
   const h = el('message-title');
   h.textContent = title;
@@ -45,8 +51,15 @@ function setMessage(title, text, titleClass, titleEnd) {
     word.className = titleClass;
     word.textContent = titleEnd || titleClass;
     h.appendChild(word);
+    if (!titleEnd) h.insertAdjacentHTML('afterbegin', ratingIcon(titleClass));
   }
   el('message-text').textContent = text;
+}
+
+// A cross or a tick before the title, for practice answers
+function addAnswerIcon(isRight) {
+  el('message-title').insertAdjacentHTML('afterbegin', '<span class="rating rating-' +
+    (isRight ? 'best' : 'blunder') + '" aria-hidden="true">' + (isRight ? '✓' : '✕') + '</span>');
 }
 
 function renderMessage() {

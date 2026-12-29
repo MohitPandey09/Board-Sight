@@ -55,6 +55,15 @@ async function runGameAnalysis() {
   const total = positions.length;
   const depth = getAnalysisDepth();
 
+  const saved = loadReview(positions, depth);
+  state.isSavedReview = !!saved;
+  if (saved) {
+    state.evals = saved;
+    state.moveMeta = positions.map(function (_, i) { return i ? rateMove(i) : null; });
+    render();
+    return;
+  }
+
   state.analyzing = true;
   state.analysisPct = 0;
   state.evals = new Array(total).fill(null);
@@ -90,9 +99,14 @@ async function runGameAnalysis() {
   }
 
   state.analyzing = false;
+  if (!engine.isFallback) saveReview(positions, state.evals, depth);
   renderSummary();
   renderPhoneHeader();
   renderPracticeButton();
+}
+
+function usedBackupEngine() {
+  return engine.isFallback && !state.isSavedReview;
 }
 
 function cancelAnalysis() {

@@ -16,6 +16,7 @@ function goHome() {
   clearBoardInput();
   state.mode = 'review';
   document.body.classList.remove('practicing');
+  if (state.games.length) renderGamesList(state.games, state.searchedUser); // Adds new accuracies
   setView('start');
 }
 
@@ -77,6 +78,8 @@ function wireEvents() {
     goToPly(state.mode === 'practice' ? currentMistake().ply : state.currentPly);
     runGameAnalysis();
   });
+  el('check-sounds').checked = isSoundOn();
+  el('check-sounds').addEventListener('change', function (e) { setSoundOn(e.target.checked); });
   onClick('btn-phone-back', function () {
     if (state.mode === 'practice') exitPractice();
     else goHome();
@@ -147,7 +150,8 @@ function wireEvents() {
       return;
     }
     if (state.view !== 'board' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || state.pendingPromotion) return;
+    const isTyping = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
+    if (isTyping || state.pendingPromotion) return;
     if (e.key === 'f' || e.key === 'F') {
       flipBoard();
       return;

@@ -34,6 +34,7 @@
           <option value="18">Deep</option>
         </select>
       </label>
+      <label for="check-sounds">Move sounds <input id="check-sounds" type="checkbox" /></label>
     </div>
   </header>
 
@@ -78,7 +79,6 @@
 
     <!-- REVIEW AND PRACTICE SCREENS (shared board) -->
     <section id="view-board" hidden>
-      <div id="practice-progress" class="phone-only" aria-hidden="true"></div>
       <div id="board-column">
         <div class="player player-top"><span id="top-player-name"></span><span id="top-player-rating" class="dim"></span><span id="top-captured" class="captured" role="img"></span></div>
         <div class="board-row">
@@ -107,6 +107,7 @@
       </div>
 
       <div id="side">
+        <div id="practice-progress" aria-hidden="true"></div>
         <div id="message" aria-live="polite">
           <h2 id="message-title"></h2>
           <p id="message-text" class="dim"></p>
@@ -165,6 +166,8 @@
   <script src="js/openings.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/state.js"></script>
+  <script src="js/saved.js"></script>
+  <script src="js/sound.js"></script>
   <script src="js/games.js"></script>
   <script src="js/analysis.js"></script>
   <script src="js/board.js"></script>

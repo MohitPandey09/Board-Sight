@@ -183,6 +183,7 @@ function gameId(g) {
 }
 
 function renderGamesList(games, username) {
+  state.games = games;
   const list = el('games-list');
   const losses = ['checkmated', 'timeout', 'resigned', 'lose', 'abandoned'];
   list.innerHTML = '';
@@ -222,6 +223,8 @@ function renderGamesList(games, username) {
     const name = add(row, 'span', 'name', 'vs ' + (them.username || 'Unknown'));
     if (them.rating) add(name, 'span', 'dim', ' ' + them.rating);
     if (state.newGameIds.has(gameId(g))) add(name, 'span', 'new', 'New');
+    const accuracy = getSavedAccuracy(g.pgn, isWhite ? 'w' : 'b');
+    if (accuracy) add(name, 'span', 'score dim', accuracy + ' accuracy');
     const when = add(row, 'span', 'when dim', '');
     if (ended) add(when, 'span', '', ended);
     if (g.time_class) add(when, 'span', '', g.time_class);
@@ -289,6 +292,7 @@ function openGame(game, myColor) {
   state.flipped = myColor === 'b';
   state.currentPly = 0;
   state.mode = 'review';
+  shownBoard = null; // Nothing slides over from the last game
   clearBoardInput();
   setView('board');
   buildMoveList();

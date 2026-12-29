@@ -3,6 +3,11 @@
 
 let dragState = null;
 let swipe = null;
+let shownBoard = null; // What the board last showed: { fen, flipped, board }
+let slide = null;      // Pieces on their way to a new square: { moves, start }
+let droppedOn = null;  // Square where a dragged piece was let go, so it does not slide there again
+
+const SLIDE_MS = 200;
 
 // Index of the position on the board, before any moves tried by the user
 function getActivePly() {
@@ -25,7 +30,8 @@ function getActiveFen() {
 }
 
 function renderBoard() {
-  const board = new window.Chess(getActiveFen()).board();
+  const fen = getActiveFen();
+  const board = new window.Chess(fen).board();
   const grid = el('board-grid');
   grid.innerHTML = '';
 
@@ -76,9 +82,72 @@ function renderBoard() {
     }
   }
 
+  slidePieces(fen, board);
   renderArrows();
   updateEvalBar();
   renderCaptured(board);
+}
+
+// Moves pieces smoothly from the squares they were on. A redraw in the middle carries on.
+function slidePieces(fen, board) {
+  const before = shownBoard;
+  shownBoard = { fen: fen, flipped: state.flipped, board: board };
+  if (!before || before.flipped !== state.flipped) slide = null;
+  else if (before.fen !== fen) {
+    const moves = findMovedPieces(before.board, board);
+    if (moves.length) playMoveSound(countPieces(board) < countPieces(before.board));
+    slide = { moves: moves.filter(function (m) { return m.to !== droppedOn; }), start: performance.now() };
+    droppedOn = null;
+  }
+  if (!slide || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const elapsed = performance.now() - slide.start;
+  if (elapsed >= SLIDE_MS) return;
+  slide.moves.forEach(function (m) {
+    const svg = el('board-grid').querySelector('[data-square="' + m.to + '"] .piece-svg');
+    const a = squareCenter(m.from);
+    const b = squareCenter(m.to);
+    // In percent of the piece, which fills 86% of its square
+    const shift = 'translate(' + (a.x - b.x) / 0.86 + '%, ' + (a.y - b.y) / 0.86 + '%)';
+    svg.style.zIndex = 5; // Above the pieces it passes
+    svg.animate([{ transform: shift }, { transform: 'none' }], { duration: SLIDE_MS, easing: 'ease-out' }).currentTime = elapsed;
+  });
+}
+
+function countPieces(board) {
+  return board.flat().filter(Boolean).length;
+}
+
+// Compares two positions. Works for steps forward and back, castling and promotion.
+// Returns nothing when they are too far apart for sliding to be clear.
+function findMovedPieces(before, after) {
+  const gone = [];
+  const arrived = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const a = before[r][c];
+      const b = after[r][c];
+      if (a && b && a.type === b.type && a.color === b.color) continue;
+      const square = 'abcdefgh'[c] + (8 - r);
+      if (a) gone.push({ square: square, piece: a });
+      if (b) arrived.push({ square: square, piece: b });
+    }
+  }
+  if (arrived.length > 3) return [];
+
+  const moves = [];
+  const match = function (isSame) {
+    arrived.forEach(function (to) {
+      if (to.done) return;
+      const from = gone.find(function (g) { return !g.done && g.piece.color === to.piece.color && isSame(g.piece, to.piece); });
+      if (!from) return; // A captured piece that comes back
+      from.done = to.done = true;
+      moves.push({ from: from.square, to: to.square });
+    });
+  };
+  match(function (a, b) { return a.type === b.type; });
+  match(function (a, b) { return a.type === 'p' || b.type === 'p'; }); // Promotion
+  return moves;
 }
 
 function addCoord(sqEl, cls, text, isLight) {
@@ -298,7 +367,10 @@ window.addEventListener('pointerup', function (e) {
   const targetEl = document.elementFromPoint(e.clientX, e.clientY);
   const sqEl = targetEl ? targetEl.closest('.square') : null;
   const to = sqEl ? sqEl.dataset.square : null;
-  if (to && state.legalTargets.indexOf(to) !== -1) attemptUserMove(drag.from, to);
+  if (to && state.legalTargets.indexOf(to) !== -1) {
+    droppedOn = to;
+    attemptUserMove(drag.from, to);
+  }
 });
 
 window.addEventListener('pointercancel', endDrag);

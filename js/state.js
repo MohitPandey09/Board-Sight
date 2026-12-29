@@ -14,6 +14,7 @@ const state = {
   analysisRun: 0,           // Changes whenever analysis starts or is cancelled
   analyzing: false,
   analysisPct: 0,
+  isSavedReview: false,     // The results were saved earlier, so the engine did not run
   line: null,               // Best line on the board: { meta, index, timer }
   variation: null,          // A move tried by the user, with its follow-up (see variation.js)
   userSearch: null,         // Promise while the engine works on that move
@@ -21,6 +22,7 @@ const state = {
   legalTargets: [],
   pendingPromotion: null,
   searchedUser: '',
+  games: [],                // Shown on the start screen
   fetchRun: 0,
   knownGameIds: new Set(),
   newGameIds: new Set(),

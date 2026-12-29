@@ -6,6 +6,7 @@
 #side { display: flex; flex-direction: column; gap: 20px; padding-top: 34px; }
 #message { min-height: 104px; }
 #message p { margin-top: 6px; }
+#message h2 .rating { width: 28px; height: 28px; margin-right: 10px; font-size: 16px; vertical-align: 2px; }
 #message-actions { margin-top: 12px; }
 #message-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; }
 #best-line { display: flex; flex-wrap: wrap; }
@@ -26,4 +27,15 @@ summary { display: flex; align-items: center; justify-content: space-between; mi
 #summary-table th:first-child { text-align: left; color: var(--dim); }
 #summary-table th, #summary-table td { padding: 3px 0; text-align: right; }
 #summary-table .rating { margin-right: 8px; }
+#summary-table .total th, #summary-table .total td { color: var(--ink); font-size: 18px; font-weight: 700; }
+#summary-table .phases th { padding-left: 16px; }
+#summary-table .phases tr:last-child > * { padding-bottom: 10px; }
+#summary-table .counts tr:first-child > * { padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+#summary-table .zero { color: #949a96; }
+#practice-progress { display: flex; gap: 6px; }
+#practice-progress i { flex: 1; height: 6px; border-radius: 3px; background: #4b504e; }
+#practice-progress .now { background: var(--accent); }
+#practice-progress .fixed { background: var(--good); }
+#practice-panel .btn-row button { flex: 1; min-height: 50px; font-weight: 600; }
+#practice-panel #btn-skip { flex: none; padding: 0 10px; font-weight: 400; }
 #btn-exit-practice { margin-top: 18px; }

@@ -67,6 +67,8 @@ async function gradePracticeMove(chess, move) {
   let solved = attempt.isBest;
   if (!attempt.isBest) {
     setPracticeStatus('checking');
+    await engine.whenReady; // A saved review can be open before the engine is
+    if (p.attempt !== attempt || p.status !== 'checking') return;
     const ev = await engine.evaluate(chess.fen(), getAnalysisDepth());
     // The user may have skipped or left while the engine was thinking
     if (state.mode !== 'practice' || p.attempt !== attempt || p.status !== 'checking') return;
@@ -131,10 +133,12 @@ function renderPracticeMessage() {
     const reason = p.attempt.reason;
     if (reason.problem) setMessage(p.attempt.san + ' ', reason.text, 'blunder', reason.problem);
     else setMessage(p.attempt.san + ' is not the answer', reason.text);
+    addAnswerIcon(false);
   } else if (p.status === 'right') {
     setMessage('That’s it', p.attempt.isBest
       ? p.attempt.san + ' is the best move. ' + tryReply
       : p.attempt.san + ' works well too. The best move was ' + item.bestSan + '. ' + tryReply);
+    addAnswerIcon(true);
   } else if (p.status === 'shown') {
     setMessage(item.bestSan + ' was best', inGame + (item.reason && !item.reason.namesBest ? ' ' + item.reason.text : ''));
   } else {
