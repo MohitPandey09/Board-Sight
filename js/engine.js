@@ -49,6 +49,8 @@ class ChessEngine {
       this.worker.onmessage = (e) => {
         const line = typeof e.data === 'string' ? e.data : '';
         if (line === 'uciok') {
+          // By default Stockfish favours the side to move, which makes sound moves look like mistakes
+          this.worker.postMessage('setoption name Contempt value 0');
           this.worker.postMessage('isready');
         } else if (line === 'readyok') {
           if (this.bootTimer) clearTimeout(this.bootTimer);
