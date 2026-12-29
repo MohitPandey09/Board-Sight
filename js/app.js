@@ -106,8 +106,8 @@ function wireEvents() {
   el('input-pgn').addEventListener('input', function () { show('pgn-side', false); });
 
   // Review screen
-  onClick('btn-prev', function () { goToPly(state.currentPly - 1); });
-  onClick('btn-next', function () { goToPly(state.currentPly + 1); });
+  onClick('btn-prev', function () { stepMove(-1); });
+  onClick('btn-next', function () { stepMove(1); });
   onClick('btn-back-to-game', leaveLineOrMoves);
   onClick('btn-play-line', togglePlayLine);
   onClick('best-line', function (e) {
@@ -153,15 +153,15 @@ function wireEvents() {
       return;
     }
     if (state.mode === 'practice') return;
-    const target = {
-      ArrowLeft: state.currentPly - 1,
-      ArrowRight: state.currentPly + 1,
-      ArrowUp: 0,
-      ArrowDown: state.positions.length - 1
+    const action = {
+      ArrowLeft: function () { stepMove(-1); },
+      ArrowRight: function () { stepMove(1); },
+      ArrowUp: function () { goToPly(0); },
+      ArrowDown: function () { goToPly(state.positions.length - 1); }
     }[e.key];
-    if (target === undefined) return;
+    if (!action) return;
     e.preventDefault();
-    goToPly(target);
+    action();
   });
 }
 

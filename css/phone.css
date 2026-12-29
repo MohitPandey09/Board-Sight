@@ -50,8 +50,7 @@
 
   #message { grid-row: 5; position: relative; min-height: 106px; padding: 3px 12px 0; }
   #message h2 { font-size: 17px; line-height: 1.35; }
-  #message p { min-height: 38px; margin-top: 1px; font-size: 14px; line-height: 1.35; }
-  .practicing #message p { margin-top: 7px; } /* Clear of the button beside the title */
+  #message p { min-height: 38px; margin-top: 7px; font-size: 14px; line-height: 1.35; } /* Clear of the button beside the title */
   #message-line { flex-wrap: nowrap; gap: 4px; height: 40px; margin: 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; font-size: 14px; }
   #message-line > *, #best-line button { flex: none; }
   #best-line { flex-wrap: nowrap; }

@@ -15,6 +15,7 @@ function renderSummary() {
     return '<tr><th scope="row">' + label + '</th><td>' + me[key] + '</td><td>' + them[key] + '</td></tr>';
   };
   el('summary-table').innerHTML = '<tr><th></th><th>You</th><th>Them</th></tr>' + row('Accuracy', 'accuracy') +
+    Object.keys(PHASES).map(function (key) { return row(PHASES[key], key); }).join('') +
     Object.keys(RATINGS).map(function (key) {
       return row(ratingIcon(key) + RATINGS[key].plural, key);
     }).join('');
@@ -54,14 +55,14 @@ function renderMessage() {
     renderPracticeMessage();
     return;
   }
-  if (state.mode === 'explore') {
-    setMessage('Trying your own moves', 'The game is saved where you left it.');
+  if (state.variation) {
+    renderVariationMessage();
     return;
   }
   if (state.currentPly === 0) {
     setMessage('Start of the game', window.matchMedia('(pointer: coarse)').matches
-      ? 'Swipe left for the next move, or right to go back.'
-      : 'Press › to step through the moves.');
+      ? 'Swipe left or right to change the move. Tap a piece to try your own.'
+      : 'Press › to step through the moves, or move a piece to try your own.');
     return;
   }
 
@@ -139,10 +140,11 @@ function updateLineControls() {
   el('best-line').querySelectorAll('button').forEach(function (btn, i) {
     btn.className = index === i + 1 ? 'active' : '';
   });
-  show('btn-back-to-game', state.mode === 'explore' || !!line);
-  el('btn-back-to-game').innerHTML = state.variation
+  show('btn-back-to-game', !!line);
+  el('btn-back-to-game').innerHTML = state.variation && !isFromGame(state.variation)
     ? '<span class="wide-only">Back to best line</span><span class="phone-only">‹ Best line</span>'
-    : (state.mode === 'practice' ? 'Back to position' : 'Back to game');
+    : (state.mode === 'practice' ? 'Back to position'
+      : '<span class="wide-only">Back to game</span><span class="phone-only">‹ Game</span>');
   scrollToLineMove();
 }
 

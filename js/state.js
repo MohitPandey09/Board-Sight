@@ -3,7 +3,7 @@
 
 const state = {
   view: 'start',            // 'start' | 'board'
-  mode: 'review',           // 'review' | 'explore' | 'practice'
+  mode: 'review',           // 'review' | 'practice'
   headers: { White: 'White', Black: 'Black', WhiteElo: '', BlackElo: '' },
   myColor: 'w',
   flipped: false,
@@ -14,9 +14,9 @@ const state = {
   analysisRun: 0,           // Changes whenever analysis starts or is cancelled
   analyzing: false,
   analysisPct: 0,
-  exploreChess: null,
   line: null,               // Best line on the board: { meta, index, timer }
-  variation: null,          // A different move tried in the best line, with its follow-up (see tryLineMove)
+  variation: null,          // A move tried by the user, with its follow-up (see variation.js)
+  userSearch: null,         // Promise while the engine works on that move
   selectedSquare: null,
   legalTargets: [],
   pendingPromotion: null,

@@ -11,6 +11,8 @@ const RATINGS = {
   blunder: { plural: 'Blunders', symbol: '??' }
 };
 
+const PHASES = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' };
+
 function ratingIcon(key) {
   return '<span class="rating rating-' + key + '" aria-hidden="true">' + RATINGS[key].symbol + '</span>';
 }
@@ -24,12 +26,16 @@ function getRating(lossCp, isBestMatch) {
   return 'blunder';
 }
 
+function getAnalysisDepth() {
+  return parseInt(el('select-depth').value, 10) || 12;
+}
+
 async function runGameAnalysis() {
   cancelAnalysis();
   const run = ++state.analysisRun;
   const positions = state.positions;
   const total = positions.length;
-  const depth = parseInt(el('select-depth').value, 10) || 12;
+  const depth = getAnalysisDepth();
 
   state.analyzing = true;
   state.analysisPct = 0;
@@ -43,11 +49,15 @@ async function runGameAnalysis() {
 
   for (let i = 0; i < total; i++) {
     if (run !== state.analysisRun) return;
-    let res = await engine.evaluate(positions[i].fen, depth);
-    if (run !== state.analysisRun) return;
-    // Stockfish crashed part-way: the backup engine takes over from here
-    if (!res) res = await engine.evaluate(positions[i].fen, depth);
-    if (run !== state.analysisRun) return;
+    // No result means that the user tried a move, which goes first, or that
+    // Stockfish crashed and the backup engine has taken over. Both need another go.
+    let res = null;
+    while (!res) {
+      while (state.userSearch) await state.userSearch;
+      if (run !== state.analysisRun) return;
+      res = await engine.evaluate(positions[i].fen, depth);
+      if (run !== state.analysisRun) return;
+    }
 
     state.evals[i] = res;
     if (i > 0) state.moveMeta[i] = rateMove(i);
@@ -297,17 +307,41 @@ function isFlagged(meta) {
 }
 
 function getSideStats(color) {
-  const s = { lossSum: 0, count: 0, accuracy: '—' };
+  const s = { accuracy: getAccuracy(color) };
   Object.keys(RATINGS).forEach(function (key) { s[key] = 0; });
   state.moveMeta.forEach(function (meta) {
-    if (!meta || meta.color !== color) return;
-    s.count++;
-    s.lossSum += Math.min(meta.lossCp, 600);
-    s[meta.rating]++;
+    if (meta && meta.color === color) s[meta.rating]++;
   });
-  if (s.count > 0) {
-    const avgLoss = s.lossSum / s.count;
-    s.accuracy = Math.max(15, Math.min(100, Math.round(103 * Math.exp(-0.004 * avgLoss)))) + '%';
-  }
+  const phases = getPhases();
+  Object.keys(PHASES).forEach(function (key) { s[key] = getAccuracy(color, phases, key); });
   return s;
+}
+
+// Accuracy for the whole game, or for one part of it
+function getAccuracy(color, phases, phase) {
+  let lossSum = 0;
+  let count = 0;
+  state.moveMeta.forEach(function (meta) {
+    if (!meta || meta.color !== color || (phase && phases[meta.ply] !== phase)) return;
+    count++;
+    lossSum += Math.min(meta.lossCp, 600);
+  });
+  if (!count) return '—';
+  return Math.max(15, Math.min(100, Math.round(103 * Math.exp(-0.004 * lossSum / count)))) + '%';
+}
+
+// The part of the game each move belongs to. The opening ends once pieces have left the
+// back rank or been traded, or after move 12. The endgame has six or fewer pieces,
+// not counting kings and pawns.
+function getPhases() {
+  let phase = 'opening';
+  return state.positions.map(function (_, ply) {
+    if (ply === 0) return null;
+    const rows = state.positions[ply - 1].fen.split(' ')[0].split('/');
+    const pieces = rows.join('').replace(/[^qrbn]/gi, '').length;
+    const developed = rows[0].replace(/[^a-z]/g, '').length < 4 || rows[7].replace(/[^A-Z]/g, '').length < 4;
+    if (pieces <= 6) phase = 'endgame';
+    else if (phase === 'opening' && (pieces <= 10 || developed || ply > 24)) phase = 'middlegame';
+    return phase;
+  });
 }
