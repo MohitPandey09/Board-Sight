@@ -191,7 +191,7 @@ document.addEventListener('DOMContentLoaded', function () {
     fetchChessComGames(targetUser, false);
   }
 
-  // Stockfish loads in the background, with a backup engine after 5 seconds
+  // Stockfish loads in the background, with a backup engine after 20 seconds
   engine = new ChessEngine(function () {
     if (state.view === 'board' && state.mode !== 'practice') renderPracticeButton();
   });

@@ -58,7 +58,7 @@ async function tryLineMove(chess, move) {
 
 // Returns false if the engine gave no answer
 async function findFollowUp(variation, rate) {
-  const depth = rate ? getAnalysisDepth() : 12;
+  const depth = getAnalysisDepth();
   const line = variation.line.slice();
   let fen = line[line.length - 1].fen;
   await engine.whenReady;
@@ -96,10 +96,9 @@ async function findFollowUp(variation, rate) {
 }
 
 function rateTriedMove(move, before, after) {
-  const sign = move.color === 'w' ? 1 : -1;
   const isMate = !after.bestmove && !!after.whiteMate;
   const isBest = (before.bestmove || '').slice(0, 4) === move.from + move.to;
-  return getRating(Math.max(0, sign * (before.whiteCp - after.whiteCp)), isMate || isBest);
+  return getRating(move.color, before, after, isMate || isBest);
 }
 
 // True when the variation began at the game position, not inside a best line

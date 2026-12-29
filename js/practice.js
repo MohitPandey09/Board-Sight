@@ -64,10 +64,10 @@ async function gradePracticeMove(chess, move) {
   attempt.isBest = attempt.uci.indexOf(item.bestUci.slice(0, 4)) === 0;
   p.attempt = attempt;
 
-  let lossCp = 0;
+  let solved = attempt.isBest;
   if (!attempt.isBest) {
     setPracticeStatus('checking');
-    const ev = await engine.evaluate(chess.fen(), 10);
+    const ev = await engine.evaluate(chess.fen(), getAnalysisDepth());
     // The user may have skipped or left while the engine was thinking
     if (state.mode !== 'practice' || p.attempt !== attempt || p.status !== 'checking') return;
     if (!ev) {
@@ -76,11 +76,10 @@ async function gradePracticeMove(chess, move) {
       return;
     }
     attempt.ev = ev;
-    const sign = item.color === 'w' ? 1 : -1;
-    lossCp = Math.max(0, sign * (item.evalBefore.whiteCp - ev.whiteCp));
+    solved = !isFlagged({ rating: getRating(item.color, item.evalBefore, ev, false) });
   }
 
-  if (attempt.isBest || lossCp <= 55) {
+  if (solved) {
     p.fixed++;
     p.fixedItems[p.index] = true;
     p.solvedFen = attempt.fen;

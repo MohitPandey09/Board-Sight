@@ -1,7 +1,9 @@
 // Stockfish, with a simple backup engine if it cannot load
 'use strict';
 
-const STOCKFISH_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+const STOCKFISH_FILE = 'stockfish-19-lite-single';
+const STOCKFISH_CDN = 'https://unpkg.com/stockfish@19.0.2/bin/';
+const STOCKFISH_WAIT = 20000; // Slow connections need time for the 1.2 MB download
 
 class ChessEngine {
   constructor(onStatusChange) {
@@ -20,37 +22,19 @@ class ChessEngine {
   async init() {
     this.bootTimer = setTimeout(() => {
       if (!this.ready) this.activateFallback();
-    }, 5000);
+    }, STOCKFISH_WAIT);
 
     try {
-      let workerUrl = null;
-      try {
-        const resp = await fetch(STOCKFISH_CDN);
-        if (resp.ok) {
-          const scriptText = await resp.text();
-          const blob = new Blob([scriptText], { type: 'application/javascript' });
-          workerUrl = URL.createObjectURL(blob);
-        }
-      } catch (_) {
-        // Fall through to importScripts blob
+      const worker = await this.createWorker();
+      if (this.isFallback) {
+        worker.terminate();
+        return;
       }
-
-      if (!workerUrl) {
-        const importBlob = new Blob(["importScripts('" + STOCKFISH_CDN + "');"], {
-          type: 'application/javascript'
-        });
-        workerUrl = URL.createObjectURL(importBlob);
-      }
-
-      if (this.isFallback) return;
-
-      this.worker = new Worker(workerUrl);
+      this.worker = worker;
 
       this.worker.onmessage = (e) => {
         const line = typeof e.data === 'string' ? e.data : '';
         if (line === 'uciok') {
-          // By default Stockfish favours the side to move, which makes sound moves look like mistakes
-          this.worker.postMessage('setoption name Contempt value 0');
           this.worker.postMessage('isready');
         } else if (line === 'readyok') {
           if (this.bootTimer) clearTimeout(this.bootTimer);
@@ -92,6 +76,16 @@ class ChessEngine {
     }
   }
 
+  // Browsers block local workers when the page is opened straight from a folder,
+  // so only then is the same engine downloaded instead.
+  async createWorker() {
+    if (window.location.protocol !== 'file:') return new Worker('stockfish/' + STOCKFISH_FILE + '.js');
+    const resp = await fetch(STOCKFISH_CDN + STOCKFISH_FILE + '.js');
+    if (!resp.ok) throw new Error('Stockfish could not be downloaded');
+    const blob = new Blob([await resp.text()], { type: 'application/javascript' });
+    return new Worker(URL.createObjectURL(blob) + '#' + encodeURIComponent(STOCKFISH_CDN + STOCKFISH_FILE + '.wasm'));
+  }
+
   activateFallback() {
     if (this.isFallback) return;
     if (this.worker) {
@@ -107,6 +101,7 @@ class ChessEngine {
   }
 
   parseInfo(line) {
+    if (/ (lowerbound|upperbound) /.test(line)) return; // Not a final score
     const depthMatch = line.match(/\bdepth (\d+)/);
     const depth = depthMatch ? parseInt(depthMatch[1], 10) : 0;
     const cpMatch = line.match(/\bscore cp (-?\d+)/);
@@ -144,7 +139,6 @@ class ChessEngine {
   }
 
   async evaluate(fen, depth) {
-    const targetDepth = depth || 12;
     const turn = fen.split(' ')[1] || 'w';
     // Stockfish never replies when the game is already over, so those are scored here
     const gameOver = new window.Chess(fen).moves().length === 0;
@@ -173,7 +167,7 @@ class ChessEngine {
         });
       };
       this.worker.postMessage('position fen ' + fen);
-      this.worker.postMessage('go depth ' + targetDepth);
+      this.worker.postMessage('go depth ' + depth);
     });
   }
 

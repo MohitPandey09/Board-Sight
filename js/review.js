@@ -104,7 +104,7 @@ function describeSwing(meta, mine) {
   if (before > 100 && after <= 60) return who + ' lost the advantage.';
   if (after > 200) return who + ' are still winning, but by less.';
   if (after < -60) return 'It made things worse for ' + (mine ? 'you.' : 'them.');
-  return 'It gave a little away.';
+  return meta.rating === 'inaccuracy' ? 'It gave a little away.' : 'It gave away a lot.';
 }
 
 // The move whose best line is shown beside the board, if any

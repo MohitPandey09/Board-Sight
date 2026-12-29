@@ -17,17 +17,35 @@ function ratingIcon(key) {
   return '<span class="rating rating-' + key + '" aria-hidden="true">' + RATINGS[key].symbol + '</span>';
 }
 
-function getRating(lossCp, isBestMatch) {
-  if (isBestMatch) return 'best';
-  if (lossCp <= 20) return 'excellent';
-  if (lossCp <= 55) return 'good';
-  if (lossCp <= 110) return 'inaccuracy';
-  if (lossCp <= 220) return 'mistake';
-  return 'blunder';
+// How likely one side is to win, from 0 to 100. Going from +9 to +7 barely changes it,
+// while going from +1 to -1 changes it a lot. This is the formula Lichess uses.
+function winChance(ev, color) {
+  const sign = color === 'w' ? 1 : -1;
+  if (ev.whiteMate) return sign * ev.whiteMate > 0 ? 100 : 0;
+  const cp = Math.max(-1000, Math.min(1000, sign * ev.whiteCp));
+  return 100 / (1 + Math.exp(-0.00368208 * cp));
+}
+
+// Winning chances given away by a move, in points out of 100
+function chanceLost(color, before, after) {
+  return Math.max(0, winChance(before, color) - winChance(after, color));
+}
+
+function getRating(color, before, after, isBest) {
+  if (isBest) return 'best';
+  const lost = chanceLost(color, before, after);
+  if (lost >= 15) return 'blunder';
+  if (lost >= 10) return 'mistake';
+  // Missing a quick checkmate is worth pointing out even when still winning
+  const sign = color === 'w' ? 1 : -1;
+  const mate = sign * (before.whiteMate || 0);
+  const missedMate = mate > 0 && mate <= 3 && !(sign * (after.whiteMate || 0) > 0);
+  if (lost >= 5 || missedMate) return 'inaccuracy';
+  return lost <= 2 ? 'excellent' : 'good';
 }
 
 function getAnalysisDepth() {
-  return parseInt(el('select-depth').value, 10) || 12;
+  return parseInt(el('select-depth').value, 10) || 16;
 }
 
 async function runGameAnalysis() {
@@ -105,8 +123,8 @@ function rateMove(ply) {
     bestSan: bestUci ? uciToSan(preFen, bestUci) : '',
     line: readLine(preFen, prev.pv, 5),
     reason: explainMove(ply, lossCp),
-    lossCp: lossCp,
-    rating: sacrifice ? 'brilliant' : getRating(lossCp, isBest),
+    chanceLost: isBest ? 0 : chanceLost(m.color, prev, curr),
+    rating: sacrifice ? 'brilliant' : getRating(m.color, prev, curr, isBest),
     evalBefore: prev,
     evalAfter: curr
   };
@@ -317,17 +335,18 @@ function getSideStats(color) {
   return s;
 }
 
-// Accuracy for the whole game, or for one part of it
+// Accuracy for the whole game, or for one part of it: the average score of its moves,
+// where a move that gives nothing away scores 100 (also the Lichess formula)
 function getAccuracy(color, phases, phase) {
-  let lossSum = 0;
+  let sum = 0;
   let count = 0;
   state.moveMeta.forEach(function (meta) {
     if (!meta || meta.color !== color || (phase && phases[meta.ply] !== phase)) return;
     count++;
-    lossSum += Math.min(meta.lossCp, 600);
+    sum += Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * meta.chanceLost) - 3.1669));
   });
   if (!count) return '—';
-  return Math.max(15, Math.min(100, Math.round(103 * Math.exp(-0.004 * lossSum / count)))) + '%';
+  return Math.round(sum / count) + '%';
 }
 
 // The part of the game each move belongs to. The opening ends once pieces have left the

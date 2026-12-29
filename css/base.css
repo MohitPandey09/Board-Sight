@@ -63,6 +63,7 @@ header, main, footer { width: 100%; max-width: 1080px; margin: 0 auto; padding: 
 header { position: relative; display: flex; align-items: center; justify-content: space-between; height: 64px; }
 main { flex: 1; padding-bottom: 40px; }
 footer { padding-block: 16px; text-align: center; font-size: 13px; color: var(--dim); }
+footer a { color: inherit; }
 #btn-home { padding: 0; font-size: 18px; font-weight: 700; }
 #btn-home:hover { background: none; }
 #btn-menu { font-size: 20px; }
