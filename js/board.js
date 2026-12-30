@@ -8,6 +8,7 @@ let slide = null;      // Pieces on their way to a new square: { moves, start }
 let droppedOn = null;  // Square where a dragged piece was let go, so it does not slide there again
 
 const SLIDE_MS = 200;
+const PIECE_SIZE = 0.97; // Part of the square a piece fills, as in board.css
 
 // Index of the position on the board, before any moves tried by the user
 function getActivePly() {
@@ -64,8 +65,8 @@ function renderBoard() {
       if (sqName === state.selectedSquare) sqEl.classList.add('selected');
       if (sqName === hintSquare) sqEl.classList.add('hint-square');
 
-      if (vc === 0) addCoord(sqEl, 'coord-rank', ranks[br], isLight);
-      if (vr === 7) addCoord(sqEl, 'coord-file', files[bc], isLight);
+      if (vc === 0) addCoord(sqEl, 'coord-rank', ranks[br]);
+      if (vr === 7) addCoord(sqEl, 'coord-file', files[bc]);
       if (piece) sqEl.insertAdjacentHTML('beforeend', PIECE_SVGS[piece.color + piece.type]);
       if (state.legalTargets.indexOf(sqName) !== -1) {
         const marker = document.createElement('div');
@@ -107,8 +108,8 @@ function slidePieces(fen, board) {
     const svg = el('board-grid').querySelector('[data-square="' + m.to + '"] .piece-svg');
     const a = squareCenter(m.from);
     const b = squareCenter(m.to);
-    // In percent of the piece, which fills 86% of its square
-    const shift = 'translate(' + (a.x - b.x) / 0.86 + '%, ' + (a.y - b.y) / 0.86 + '%)';
+    // In percent of the piece
+    const shift = 'translate(' + (a.x - b.x) / PIECE_SIZE + '%, ' + (a.y - b.y) / PIECE_SIZE + '%)';
     svg.style.zIndex = 5; // Above the pieces it passes
     svg.animate([{ transform: shift }, { transform: 'none' }], { duration: SLIDE_MS, easing: 'ease-out' }).currentTime = elapsed;
   });
@@ -150,10 +151,9 @@ function findMovedPieces(before, after) {
   return moves;
 }
 
-function addCoord(sqEl, cls, text, isLight) {
+function addCoord(sqEl, cls, text) {
   const lbl = document.createElement('span');
   lbl.className = cls;
-  lbl.style.color = isLight ? '#9c6b43' : '#f0d9b5';
   lbl.textContent = text;
   sqEl.appendChild(lbl);
 }
@@ -207,6 +207,7 @@ function squareCenter(sq) {
   return { x: vc * 100 + 50, y: vr * 100 + 50 };
 }
 
+// An arrow with a light edge, so it stands out on every square
 function drawArrowSvg(uci, color) {
   const p1 = squareCenter(uci.slice(0, 2));
   const p2 = squareCenter(uci.slice(2, 4));
@@ -215,13 +216,17 @@ function drawArrowSvg(uci, color) {
   const len = Math.hypot(dx, dy);
   if (len < 1) return '';
 
-  const sx = p1.x + (dx / len) * 18;
-  const sy = p1.y + (dy / len) * 18;
-  const ex = p2.x - (dx / len) * 22;
-  const ey = p2.y - (dy / len) * 22;
-  return '<line x1="' + sx + '" y1="' + sy + '" x2="' + ex + '" y2="' + ey + '" ' +
-    'stroke="' + (color === 'red' ? '#ef4444' : '#1f9d5b') + '" stroke-width="14" stroke-linecap="round" ' +
-    'opacity="0.88" marker-end="url(#arrowhead-' + color + ')" />';
+  // A point this far along the arrow and this far to its side
+  const at = function (along, side) {
+    return (p1.x + (dx * along - dy * side) / len).toFixed(1) + ' ' + (p1.y + (dy * along + dx * side) / len).toFixed(1);
+  };
+  const line = 'M' + at(18, 0) + 'L' + at(len - 46, 0);
+  const head = 'M' + at(len - 18, 0) + 'L' + at(len - 52, 20) + 'L' + at(len - 52, -20) + 'Z';
+  const paint = color === 'red' ? '#c62f2f' : '#0f7a43';
+  return '<g opacity="0.95" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="' + line + head + '" fill="none" stroke="#f4f6ea" stroke-width="24" />' +
+    '<path d="' + line + '" stroke="' + paint + '" stroke-width="14" />' +
+    '<path d="' + head + '" fill="' + paint + '" stroke="' + paint + '" stroke-width="10" /></g>';
 }
 
 function renderArrows() {

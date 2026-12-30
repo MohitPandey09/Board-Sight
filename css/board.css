@@ -7,7 +7,8 @@
 .player { display: flex; align-items: center; gap: 6px; height: 34px; padding-left: 36px; }
 .player > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .captured { flex: none; display: flex; align-items: center; margin-left: 4px; font-size: 14px; color: var(--dim); }
-.captured svg { width: 18px; height: 18px; margin-right: -7px; filter: none; }
+/* Brighter than on the board, so black pieces show on the dark page */
+.captured svg { width: 18px; height: 18px; margin-right: -7px; filter: brightness(1.6); }
 .captured svg.last { margin-right: 0; }
 .captured b { margin-left: 5px; font-weight: 500; }
 .board-row { display: flex; gap: 8px; }
@@ -51,6 +52,10 @@
 .square.dark { background-color: var(--sq-dark); }
 .square.last-move.light { background-color: var(--sq-last-light); }
 .square.last-move.dark { background-color: var(--sq-last-dark); }
+
+/* Coordinates take the colour of the other squares */
+.square.light > span:not(.rating) { color: var(--sq-dark); }
+.square.dark > span:not(.rating) { color: var(--sq-light); }
 
 .square.selected::after {
   content: '';
@@ -98,8 +103,8 @@
 }
 
 .piece-svg {
-  width: 86%;
-  height: 86%;
+  width: 97%; /* PIECE_SIZE in board.js */
+  height: 97%;
   z-index: 2;
   pointer-events: none;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));

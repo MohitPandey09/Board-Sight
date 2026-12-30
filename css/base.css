@@ -11,10 +11,10 @@
   --bad: #ff8478;
   --warn: #f5c869;
   --good: #5fce94;
-  --sq-light: #f0d9b5;
-  --sq-dark: #9c6b43;
-  --sq-last-light: #f6e58d;
-  --sq-last-dark: #c99a42;
+  --sq-light: #ecedd3;
+  --sq-dark: #6f9156;
+  --sq-last-light: #f5ee82;
+  --sq-last-dark: #b9c440;
   --sq-selected: rgba(56, 189, 248, 0.55);
   --sq-hint: rgba(245, 158, 11, 0.65);
 }
